@@ -1025,7 +1025,8 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     }
     return h+'</section>';
   }
-  function tipSeen(){try{return localStorage.getItem('lift-log-tip-options')==='1';}catch(e){return true;}}
+  /* the tip comes back each new day; 'Got it' hides it until tomorrow */
+  function tipSeen(){try{return localStorage.getItem('lift-log-tip-options')===todayISO();}catch(e){return true;}}
   function renderLog(){
     var s=current(),h='';
     h+='<div class="splits" role="group" aria-label="Workout day">'+splitList().map(function(sp){
@@ -1755,7 +1756,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       if(b.dataset.v&&splitObj(b.dataset.v)){split=b.dataset.v;userPicked=true;}
       view='log';doneOn=false;editing=null;render();window.scrollTo(0,0);return;
     }
-    if(a==='tip-ok'){try{localStorage.setItem('lift-log-tip-options','1');}catch(e){}render();return;}
+    if(a==='tip-ok'){try{localStorage.setItem('lift-log-tip-options',todayISO());}catch(e){}render();return;}
     if(a==='deload-load'){
       var prev=lastSplitSession(s.split,weekStart(s.date));
       if(prev&&!s.exercises.length){
