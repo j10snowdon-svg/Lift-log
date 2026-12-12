@@ -135,6 +135,16 @@ input[type=date]{height:40px;border:1px solid var(--line);border-radius:10px;bac
 .step input::-webkit-outer-spin-button,.step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .step.hl input{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent);animation:hlp 1.2s ease-in-out infinite}
 @keyframes hlp{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 10%,transparent)}}
+.prt{grid-column:3/5;display:flex;white-space:nowrap;align-items:center;justify-content:flex-end;gap:8px;margin-top:-2px;font-size:12px;color:var(--muted)}
+.step.sm{grid-template-columns:28px 40px 28px;flex:none}
+.step.sm button,.step.sm input{height:32px;font-size:15px}
+.exopts{display:grid;gap:14px;margin:12px 0 4px;padding:12px;border-radius:12px;background:var(--surface-2)}
+.exopts .chk.off{opacity:.55}
+.ex.ss-a{margin-bottom:0;border-bottom-left-radius:6px;border-bottom-right-radius:6px}
+.ex.ss-b{border-top-left-radius:6px;border-top-right-radius:6px}
+.ssbar{position:relative;height:22px;display:flex;align-items:center;justify-content:center;margin:0 0 0}
+.ssbar::before{content:'';position:absolute;top:0;bottom:0;left:50%;border-left:2px dashed color-mix(in srgb,var(--accent) 55%,var(--line))}
+.ssbar span{position:relative;padding:2px 10px;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
 .xset{width:28px;height:36px;border:0;background:transparent;color:var(--muted);font-size:18px;padding:0;opacity:.7}
 .add-set{width:100%;height:44px;border-radius:12px;border:1.5px dashed var(--line-2);background:transparent;color:color-mix(in srgb,var(--accent) 75%,var(--ink));font-weight:600;margin-top:2px}
 .nl{margin:12px 0 6px}
@@ -463,15 +473,16 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
   function byDateDesc(a,b){return a.date<b.date?1:a.date>b.date?-1:(a.id<b.id?1:a.id>b.id?-1:0);}
   function reduceMotion(){try{return window.matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(e){return false;}}
   function sid(d,s){return d+'-'+s;}
+  function pp(x){return x.p>0?'+'+x.p+'p':'';}   /* partial reps, e.g. 8+3p */
   function fmtSets(sets){
     var v=sets.filter(function(x){return x.w!=null||x.r!=null;});
     if(!v.length)return '—';
     var same=v.every(function(x){return x.w===v[0].w;});
     if(same&&v.length>1){
       var w=v[0].w; var wl=w==null?'–':(w===0?'Bodyweight':fmtN(w)+' kg');
-      return wl+' × '+v.map(function(x){return x.r==null?'–':x.r;}).join(', ');
+      return wl+' × '+v.map(function(x){return (x.r==null?'–':x.r)+pp(x);}).join(', ');
     }
-    return v.map(function(x){return (x.w===0?'BW':fmtN(x.w))+'×'+(x.r==null?'–':x.r);}).join(' · ');
+    return v.map(function(x){return (x.w===0?'BW':fmtN(x.w))+'×'+(x.r==null?'–':x.r)+pp(x);}).join(' · ');
   }
 
   /* ---------- preferences: favourites, day names, colours ---------- */
@@ -533,7 +544,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     if(prefsInflight){prefsAgain=true;return;}
     var my=prefsRev,ok=true,job;
     prefsInflight=true;
-    try{job=col.doc('prefs').set(JSON.parse(JSON.stringify({favs:prefs.favs,splits:prefs.splits,accent:prefs.accent,head:prefs.head,bg:prefs.bg,name:prefs.name,rest:prefs.rest,autoRest:prefs.autoRest,lockTimer:prefs.lockTimer,removed:prefs.removed,setup:prefs.setup,groups:prefs.groups,jumps:prefs.jumps,exJumps:prefs.exJumps,updated:Date.now()})));}
+    try{job=col.doc('prefs').set(JSON.parse(JSON.stringify({favs:prefs.favs,splits:prefs.splits,accent:prefs.accent,head:prefs.head,bg:prefs.bg,name:prefs.name,rest:prefs.rest,autoRest:prefs.autoRest,lockTimer:prefs.lockTimer,removed:prefs.removed,setup:prefs.setup,groups:prefs.groups,jumps:prefs.jumps,exJumps:prefs.exJumps,deload:prefs.deload,deloadFrom:prefs.deloadFrom,updated:Date.now()})));}
     catch(e){job=Promise.reject(e);}
     job.catch(function(){ok=false;}).then(function(){
       prefsInflight=false;
@@ -622,14 +633,14 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       id:id, date:String(v.date||id.slice(0,10)), split:sp, note:String(v.note||''),
       exercises:(Array.isArray(v.exercises)?v.exercises:[]).map(function(e){
         e=e||{};
-        return {name:String(e.name||'Exercise'),note:String(e.note||''),
-          sets:(Array.isArray(e.sets)?e.sets:[]).map(function(x){x=x||{};return {w:num(x.w),r:num(x.r),d:x.d===true,pb:x.pb===true};})};
+        return {name:String(e.name||'Exercise'),note:String(e.note||''),pt:e.pt===true,ss:e.ss===true,
+          sets:(Array.isArray(e.sets)?e.sets:[]).map(function(x){x=x||{};var o={w:num(x.w),r:num(x.r),d:x.d===true,pb:x.pb===true};if(num(x.p)>0)o.p=Math.round(x.p);return o;})};
       })
     };
   }
   function plain(s){
     return {date:s.date,split:s.split,note:s.note,updated:Date.now(),
-      exercises:s.exercises.map(function(e){return {name:e.name,note:e.note||'',sets:e.sets.map(function(x){return {w:x.w,r:x.r,d:!!x.d,pb:!!x.pb};})};})};
+      exercises:s.exercises.map(function(e){return {name:e.name,note:e.note||'',pt:!!e.pt,ss:!!e.ss,sets:e.sets.map(function(x){var o={w:x.w,r:x.r,d:!!x.d,pb:!!x.pb};if(x.p>0)o.p=x.p;return o;})};})};
   }
   function cacheWrite(){try{localStorage.setItem(LS_KEY,JSON.stringify(Object.keys(sessions).map(function(i){return sessions[i];})));}catch(e){}}
   function cacheRead(){
@@ -915,10 +926,13 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
   }
   var CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   var TROPHY='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5.5h3V7a3 3 0 0 1-3 3M7 5.5H4V7a3 3 0 0 0 3 3"/></svg>';
+  /* exercise ei is paired with the one after it */
+  function inSS(s,ei){return !!(s.exercises[ei]&&s.exercises[ei].ss&&ei<s.exercises.length-1);}
   function exCard(ex,ei,s){
     var lt=lastTime(ex.name,s),ln=lastNote(ex.name,s),fav=isFav(ex.name),hasPB=ex.sets.some(function(x){return x.pb;});
     var wt=!!(wtMode&&wtMode.ei===ei);
-    var h='<section class="ex dayc" '+splitStyle(s.split)+' id="ex-'+ei+'"><div class="ex-head">';
+    var ssA=inSS(s,ei),ssB=ei>0&&inSS(s,ei-1);
+    var h='<section class="ex dayc'+(ssA?' ss-a':'')+(ssB?' ss-b':'')+'" '+splitStyle(s.split)+' id="ex-'+ei+'"><div class="ex-head">';
     if(editing===ei){
       h+='<div class="editrow"><input id="exedit" type="text" maxlength="60" value="'+esc(editVal)+'" aria-label="Exercise name" autocapitalize="sentences" enterkeyhint="done">'
         +'<button type="button" class="btn" data-act="save-name" data-ei="'+ei+'">Save</button></div>'
@@ -931,6 +945,13 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     }
     h+='</div>';
     if(editing===ei&&editErr)h+='<p class="err">'+esc(editErr)+'</p>';
+    if(editing===ei){
+      var hasNext=ei<s.exercises.length-1;
+      h+='<div class="exopts"><label class="chk"><input type="checkbox" data-opt="pt" data-ei="'+ei+'"'+(ex.pt?' checked':'')+'>'
+        +'<span>Partial reps<small class="sub">Log extra half-range reps after each set, e.g. 8+3p.</small></span></label>'
+        +'<label class="chk'+(hasNext?'':' off')+'"><input type="checkbox" data-opt="ss" data-ei="'+ei+'"'+(ex.ss&&hasNext?' checked':'')+(hasNext?'':' disabled')+'>'
+        +'<span>Superset with next exercise<small class="sub">'+(hasNext?'Pair with '+esc(s.exercises[ei+1].name)+'. Rest starts after both.':'Add another exercise below to pair it with this one.')+'</small></span></label></div>';
+    }
     var gr=groupOf(ex.name);
     var own=ownJump(ex.name),gj=jumpFor(gr),open=!!(gpOpen&&gpOpen.id===s.id&&gpOpen.key===k(ex.name));
     h+='<p class="last"><button type="button" class="gtag'+(own!=null?' own':'')+'" data-act="gp" data-ei="'+ei+'" aria-expanded="'+open+'" aria-label="Muscle group '+groupDef(gr)[1]+', jump '+fmtN(jumpForEx(ex.name))+' kg. Tap to change">'
@@ -970,7 +991,8 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       h+='<div class="set'+(x.d?' sdone':'')+'">'
         +'<button type="button" class="tick'+(popKey===ei+'-'+si?' pop':'')+'" data-act="tick" data-ei="'+ei+'" data-si="'+si+'" aria-pressed="'+(x.d?'true':'false')+'" aria-label="Set '+(si+1)+(x.d?' done. Tap to undo':'. Tap when done')+'"><span class="num">'+(si+1)+'</span>'+CHECK+'</button>'
         +stepper('w',ei,si,x.w,'kg',wt?' hl':'')+stepper('r',ei,si,x.r,'reps','')
-        +'<button type="button" class="xset" data-act="rm-set" data-ei="'+ei+'" data-si="'+si+'" aria-label="Delete set '+(si+1)+'">×</button></div>';
+        +'<button type="button" class="xset" data-act="rm-set" data-ei="'+ei+'" data-si="'+si+'" aria-label="Delete set '+(si+1)+'">×</button>'
+        +(ex.pt?'<div class="prt"><span>+ partials</span>'+stepper('p',ei,si,x.p||null,'partial reps',' sm')+'</div>':'')+'</div>';
     });
     h+='<button type="button" class="add-set" data-act="add-set" data-ei="'+ei+'">+ Add set</button>';
     h+='<label class="lbl nl" for="exnote-'+ei+'">Setup notes</label>'
@@ -1006,7 +1028,10 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     h+='<div id="summary">'+statsHtml(s)+'</div><p class="sumrow"><span id="savestat">'+((s.exercises.length||s.note.trim())?esc(statText()):'')+'</span></p>';
     if(isDeload(s.date))h+=deloadBanner(s);
     if(!s.exercises.length){h+='<p class="hint">Pick an exercise below or type your own, then tick each set as you finish it.</p>';}
-    s.exercises.forEach(function(ex,ei){h+=exCard(ex,ei,s);});
+    s.exercises.forEach(function(ex,ei){
+      h+=exCard(ex,ei,s);
+      if(inSS(s,ei))h+='<div class="ssbar" aria-hidden="true"><span>Superset</span></div>';
+    });
     h+='<section class="tray"><div class="trayhead"><h2>Add exercise</h2><button type="button" class="linkbtn" data-act="tidy" aria-pressed="'+tidy+'">'+(tidy?'Done':'Tidy up')+'</button></div><div class="addrow">'
       +'<input id="exName" type="text" placeholder="Start typing an exercise" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" aria-label="Exercise name">'
       +'<button type="button" class="btn" data-act="add-custom">Add</button></div>'
@@ -1249,7 +1274,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
   function markBackup(){try{localStorage.setItem('lift-log-lastbackup',todayISO());}catch(e){}if(view==='settings')softRender();}
   function doExport(){
     var data={app:'lift-log',version:2,exported:new Date().toISOString(),
-      prefs:{favs:prefs.favs,splits:prefs.splits,accent:prefs.accent,head:prefs.head,bg:prefs.bg,name:prefs.name,rest:prefs.rest,autoRest:prefs.autoRest,lockTimer:prefs.lockTimer,removed:prefs.removed,setup:prefs.setup,groups:prefs.groups,jumps:prefs.jumps,exJumps:prefs.exJumps},
+      prefs:{favs:prefs.favs,splits:prefs.splits,accent:prefs.accent,head:prefs.head,bg:prefs.bg,name:prefs.name,rest:prefs.rest,autoRest:prefs.autoRest,lockTimer:prefs.lockTimer,removed:prefs.removed,setup:prefs.setup,groups:prefs.groups,jumps:prefs.jumps,exJumps:prefs.exJumps,deload:prefs.deload,deloadFrom:prefs.deloadFrom},
       sessions:sessionList().map(function(s){var o=plain(s);o.id=s.id;return o;}),cardio:cardio};
     var name='lift-log-backup-'+todayISO()+'.json',text=JSON.stringify(data),file=null;
     function download(){
@@ -1656,8 +1681,8 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     var known=allNames().find(function(n){return k(n)===key;});
     name=known||name.charAt(0).toUpperCase()+name.slice(1);
     var lt=lastTime(name,s),ln=lastNote(name,s);
-    var init=lt?lt.sets.map(function(t){return {w:t.w,r:t.r,d:false,pb:false};}):[{w:null,r:null,d:false,pb:false}];
-    s.exercises.push({name:name,note:ln?ln.text:'',sets:init});
+    var init=lt?lt.sets.map(function(t){var o={w:t.w,r:t.r,d:false,pb:false};if(t.p>0)o.p=t.p;return o;}):[{w:null,r:null,d:false,pb:false}];
+    s.exercises.push({name:name,note:ln?ln.text:'',pt:!!(lt&&lt.sets.some(function(t){return t.p>0;})),sets:init});
     unmarkRemoved(name,s.split);
     touch(s);render();scrollToEx(s.exercises.length-1);
   }
@@ -1724,7 +1749,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
           var sets=e.sets.filter(function(t){return t.w!=null||t.r!=null;});
           if(!sets.length)return;
           var ln=lastNote(e.name,s);
-          s.exercises.push({name:e.name,note:ln?ln.text:'',sets:deloadSets(sets)});
+          s.exercises.push({name:e.name,note:ln?ln.text:'',pt:!!e.pt,ss:!!e.ss,sets:deloadSets(sets)});
         });
         touch(s);render();
       }
@@ -1799,7 +1824,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     if(a==='add-set'){
       var prev=ex.sets[ex.sets.length-1],lt=lastTime(ex.name,s),ref=prev;
       if(!ref&&lt)ref=lt.sets[ex.sets.length]||lt.sets[lt.sets.length-1];
-      ex.sets.push({w:ref?ref.w:null,r:ref?ref.r:null,d:false,pb:false});
+      ex.sets.push({w:ref?ref.w:null,r:ref?ref.r:null,d:false,pb:false});if(ref&&ref.p>0)ex.sets[ex.sets.length-1].p=ref.p;
       touch(s);render();
       var card=document.getElementById('ex-'+ei);if(card){var addBtn=card.querySelector('.add-set');if(addBtn)addBtn.scrollIntoView({block:'nearest'});}
       return;
@@ -1837,17 +1862,17 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       touch(s);popKey=ei+'-'+si;render();popKey='';
       if(st.d){
         if(info)showPB(ex.name,info);
-        if(prefs.autoRest)restStart(prefs.rest,{ex:ex.name,set:si+1});
+        if(prefs.autoRest&&!inSS(s,ei))restStart(prefs.rest,{ex:ex.name,set:si+1});
       }
       return;
     }
     if(a==='rm-set'){ex.sets.splice(si,1);touch(s);render();return;}
-    if(a==='rm-ex'){if(!arm(b,'Remove'))return;markRemoved(ex.name,s.split);s.exercises.splice(ei,1);editing=null;touch(s);render();return;}
+    if(a==='rm-ex'){if(!arm(b,'Remove'))return;markRemoved(ex.name,s.split);s.exercises.splice(ei,1);var lx=s.exercises[s.exercises.length-1];if(lx)lx.ss=false;editing=null;touch(s);render();return;}
     if(a==='inc'||a==='dec'){
       var set=ex.sets[si];if(!set)return;
       var stepBy=f==='w'?2.5:1,dir=a==='inc'?1:-1;
       var nv=Math.max(0,Math.round(((set[f]||0)+dir*stepBy)*100)/100);
-      set[f]=nv;
+      if(f==='p'&&!nv){delete set.p;nv='';}else set[f]=nv;
       var el=document.getElementById(f+'-'+ei+'-'+si);if(el)el.value=nv;
       touch(s);updateSummary();
     }
@@ -1863,7 +1888,8 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       var s=current(),ei0=+t.dataset.ei,si0=+t.dataset.si,ex=s.exercises[ei0],set=ex&&ex.sets[si0];
       if(!set)return;
       var v=parseFloat(String(t.value).replace(',','.'));
-      set[t.dataset.f]=isFinite(v)&&v>=0?v:null;
+      if(t.dataset.f==='p'){if(isFinite(v)&&v>0)set.p=Math.round(v);else delete set.p;}
+      else set[t.dataset.f]=isFinite(v)&&v>=0?v:null;
       if(t.dataset.f==='w'&&wtMode&&wtMode.ei===ei0){
         /* new working weight: copy it to every other set that had the same weight */
         var ow=wtMode.orig[si0];
@@ -1910,6 +1936,10 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     else if(t.id==='exFilter'){filterEx=t.value;render();}
     else if(t.id==='accentCustom'||t.id==='headCustom'||(t.hasAttribute&&t.hasAttribute('data-daycol'))){render();}
     else if(t.id==='autoRest'){prefs.autoRest=!!t.checked;savePrefs();}
+    else if(t.hasAttribute&&t.hasAttribute('data-opt')){
+      var os=current(),ox=os.exercises[+t.dataset.ei];
+      if(ox){ox[t.dataset.opt]=!!t.checked;if(t.dataset.opt==='pt'&&!t.checked)ox.sets.forEach(function(x){delete x.p;});touch(os);render();}
+    }
     else if(t.id==='deloadOn'){
       prefs.deload=!!t.checked;
       if(prefs.deload&&!prefs.deloadFrom)prefs.deloadFrom=weekStart(todayISO());
