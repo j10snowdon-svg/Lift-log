@@ -144,7 +144,14 @@ input[type=date]{height:40px;border:1px solid var(--line);border-radius:10px;bac
 .ex.ss-b{border-top-left-radius:6px;border-top-right-radius:6px}
 .ssbar{position:relative;height:22px;display:flex;align-items:center;justify-content:center;margin:0 0 0}
 .ssbar::before{content:'';position:absolute;top:0;bottom:0;left:50%;border-left:2px dashed color-mix(in srgb,var(--accent) 55%,var(--line))}
-.ssbar span{position:relative;padding:2px 10px;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.ssbar{height:28px}
+.ssbar button{position:relative;padding:3px 10px;border:0;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.ssgap{display:flex;justify-content:center;margin:-8px 0 4px}
+.ssgap button{height:26px;padding:0 12px;border:1px dashed var(--line-2);border-radius:99px;background:transparent;color:var(--muted);font-size:11.5px;font-weight:600;opacity:.8}
+.ssgap button:active{opacity:1;border-color:var(--accent);color:var(--accent)}
+.tip{display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--accent) 8%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 25%,var(--line))}
+.tip p{margin:0;flex:1;font-size:13px;line-height:1.4}
+.tip .linkbtn{flex:none}
 .xset{width:28px;height:36px;border:0;background:transparent;color:var(--muted);font-size:18px;padding:0;opacity:.7}
 .add-set{width:100%;height:44px;border-radius:12px;border:1.5px dashed var(--line-2);background:transparent;color:color-mix(in srgb,var(--accent) 75%,var(--ink));font-weight:600;margin-top:2px}
 .nl{margin:12px 0 6px}
@@ -1018,6 +1025,8 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     }
     return h+'</section>';
   }
+  /* the tip comes back each new day; 'Got it' hides it until tomorrow */
+  function tipSeen(){try{return localStorage.getItem('lift-log-tip-options')===todayISO();}catch(e){return true;}}
   function renderLog(){
     var s=current(),h='';
     h+='<div class="splits" role="group" aria-label="Workout day">'+splitList().map(function(sp){
@@ -1028,9 +1037,14 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     h+='<div id="summary">'+statsHtml(s)+'</div><p class="sumrow"><span id="savestat">'+((s.exercises.length||s.note.trim())?esc(statText()):'')+'</span></p>';
     if(isDeload(s.date))h+=deloadBanner(s);
     if(!s.exercises.length){h+='<p class="hint">Pick an exercise below or type your own, then tick each set as you finish it.</p>';}
+    if(s.exercises.length&&!tipSeen())h+='<div class="tip" role="status"><p><b>Tip:</b> tap <b>Edit</b> on an exercise to log partial reps, or tap <b>+ Superset</b> between two exercises to pair them.</p>'
+      +'<button type="button" class="linkbtn" data-act="tip-ok">Got it</button></div>';
     s.exercises.forEach(function(ex,ei){
       h+=exCard(ex,ei,s);
-      if(inSS(s,ei))h+='<div class="ssbar" aria-hidden="true"><span>Superset</span></div>';
+      if(ei>=s.exercises.length-1)return;
+      var nx=esc(s.exercises[ei+1].name),me=esc(ex.name);
+      if(inSS(s,ei))h+='<div class="ssbar"><button type="button" data-act="ss-link" data-ei="'+ei+'" aria-label="Superset: '+me+' and '+nx+'. Tap to unpair">Superset ×</button></div>';
+      else h+='<div class="ssgap"><button type="button" data-act="ss-link" data-ei="'+ei+'" aria-label="Pair '+me+' and '+nx+' as a superset">+ Superset</button></div>';
     });
     h+='<section class="tray"><div class="trayhead"><h2>Add exercise</h2><button type="button" class="linkbtn" data-act="tidy" aria-pressed="'+tidy+'">'+(tidy?'Done':'Tidy up')+'</button></div><div class="addrow">'
       +'<input id="exName" type="text" placeholder="Start typing an exercise" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" aria-label="Exercise name">'
@@ -1742,6 +1756,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       if(b.dataset.v&&splitObj(b.dataset.v)){split=b.dataset.v;userPicked=true;}
       view='log';doneOn=false;editing=null;render();window.scrollTo(0,0);return;
     }
+    if(a==='tip-ok'){try{localStorage.setItem('lift-log-tip-options',todayISO());}catch(e){}render();return;}
     if(a==='deload-load'){
       var prev=lastSplitSession(s.split,weekStart(s.date));
       if(prev&&!s.exercises.length){
@@ -1820,6 +1835,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     if(a==='cancel-edit'){editing=null;editErr='';render();return;}
     if(a==='save-name'){saveName(ei);return;}
     if(a==='fav'){toggleFav(ex.name);render();return;}
+    if(a==='ss-link'){ex.ss=!inSS(s,ei);touch(s);render();return;}
     if(a==='use-note'){var ln=lastNote(ex.name,s);if(ln){ex.note=ln.text;touch(s);render();}return;}
     if(a==='add-set'){
       var prev=ex.sets[ex.sets.length-1],lt=lastTime(ex.name,s),ref=prev;
