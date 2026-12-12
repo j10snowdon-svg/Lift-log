@@ -941,7 +941,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       h+='<h2>'+esc(ex.name)+(hasPB?' <span class="pbtag">PB</span>':'')+'</h2><div class="tools">'
         +'<button type="button" class="icon'+(fav?' on':'')+'" data-act="fav" data-ei="'+ei+'" aria-pressed="'+fav+'" aria-label="'+(fav?'Remove '+esc(ex.name)+' from favourites':'Add '+esc(ex.name)+' to favourites')+'">'+(fav?'★':'☆')+'</button>'
         +'<button type="button" class="icon txt" data-act="edit-ex" data-ei="'+ei+'" aria-label="Edit name of '+esc(ex.name)+'">Edit</button>'
-        +'<button type="button" class="icon" data-act="rm-ex" data-ei="'+ei+'" aria-label="Remove '+esc(ex.name)+'">×</button></div>';
+        +'<button type="button" class="icon" data-act="rm-ex" data-ei="'+ei+'" aria-label="Remove '+esc(ex.name)+' from today\'s workout">×</button></div>';
     }
     h+='</div>';
     if(editing===ei&&editErr)h+='<p class="err">'+esc(editErr)+'</p>';
@@ -1867,7 +1867,8 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       return;
     }
     if(a==='rm-set'){ex.sets.splice(si,1);touch(s);render();return;}
-    if(a==='rm-ex'){if(!arm(b,'Remove'))return;markRemoved(ex.name,s.split);s.exercises.splice(ei,1);var lx=s.exercises[s.exercises.length-1];if(lx)lx.ss=false;editing=null;touch(s);render();return;}
+    /* takes it out of today's workout only; hiding it from this day is done in Tidy up */
+    if(a==='rm-ex'){if(!arm(b,'Remove'))return;s.exercises.splice(ei,1);var lx=s.exercises[s.exercises.length-1];if(lx)lx.ss=false;editing=null;touch(s);render();return;}
     if(a==='inc'||a==='dec'){
       var set=ex.sets[si];if(!set)return;
       var stepBy=f==='w'?2.5:1,dir=a==='inc'?1:-1;
