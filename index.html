@@ -170,6 +170,18 @@ input[type=date]{height:40px;border:1px solid var(--line);border-radius:10px;bac
 .nudge.wt p{margin:0}
 .nbtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .nbtns button{height:40px;border-radius:10px;border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));background:var(--surface);color:var(--ink);font-weight:600;font-size:14px;padding:0 4px}
+.nbtns.one{grid-template-columns:1fr}
+.nudge.dl{background:color-mix(in srgb,var(--star) 9%,var(--surface));border-color:color-mix(in srgb,var(--star) 35%,var(--line))}
+.nudge.dl .nbtns button.rec{background:var(--star);border-color:var(--star);color:var(--surface)}
+.deload{margin:0 0 12px;padding:14px;border-radius:16px;background:color-mix(in srgb,var(--star) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--star) 38%,var(--line))}
+.deload p{margin:0}
+.deload .dl-k{font:700 15px var(--font-display);letter-spacing:.06em;text-transform:uppercase;color:var(--star)}
+.deload .dl-t{margin-top:4px;font-size:13.5px;line-height:1.4}
+.deload .dl-s{margin-top:10px;font-size:12.5px;color:var(--muted)}
+.dl-list{list-style:none;margin:6px 0 0;padding:0;font-size:13.5px}
+.dl-list li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid color-mix(in srgb,var(--star) 20%,var(--line))}
+.dl-list b{font-weight:600;text-align:right}
+.deload .btn{width:100%;margin-top:12px;background:var(--star);box-shadow:none;color:var(--surface)}
 .nbtns button.rec{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .presets{display:grid;gap:8px;margin-top:14px}
 .preset{width:100%;text-align:left;padding:12px 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--surface-2);color:var(--ink)}
@@ -407,6 +419,43 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
   function todayISO(){var d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());}
   function fmtDate(iso){return new Date(iso+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});}
   function fmtShort(iso){return new Date(iso+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});}
+  /* ---------- deload: every 6th week (weeks start Monday) is a lighter week ---------- */
+  var DELOAD_EVERY=6;
+  function isoOf(d){return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());}
+  function weekStart(iso){var d=new Date(iso+'T12:00:00');d.setDate(d.getDate()-((d.getDay()+6)%7));return isoOf(d);}
+  function addDays(iso,n){var d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return isoOf(d);}
+  function weeksBetween(a,b){return Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/(7*864e5));}
+  /* which week of the cycle a date falls in (1..6), when deloads are on */
+  function deloadWeek(iso){
+    if(!prefs.deload||!prefs.deloadFrom)return 0;
+    var w=weeksBetween(prefs.deloadFrom,weekStart(iso));
+    return ((w%DELOAD_EVERY)+DELOAD_EVERY)%DELOAD_EVERY+1;
+  }
+  function isDeload(iso){return deloadWeek(iso)===DELOAD_EVERY;}
+  function nextDeload(iso){var wk=deloadWeek(iso);return wk?addDays(weekStart(iso),7*(DELOAD_EVERY-wk)):null;}
+  /* deload sets: about 60% of the weight, same reps, about half the sets */
+  function deloadW(w){
+    if(w==null||w<=0)return w;
+    var st=w>=20?2.5:0.5;
+    return Math.max(st,Math.round(w*0.6/st)*st);
+  }
+  function deloadSets(sets){
+    var n=Math.max(1,Math.ceil(sets.length/2));
+    return sets.slice(0,n).map(function(t){return {w:deloadW(t.w),r:t.r,d:false,pb:false};});
+  }
+  function sameDeload(cur,want){
+    return cur.length===want.length&&cur.every(function(x,i){return x.w===want[i].w&&x.r===want[i].r;});
+  }
+  /* the exercises from the last session of this day before the given date */
+  function lastSplitSession(sp,iso){
+    var best=null;
+    Object.keys(sessions).forEach(function(i){
+      var x=sessions[i];
+      if(x.split!==sp||x.date>=iso||!x.exercises.length||isDeload(x.date))return;
+      if(!best||x.date>best.date||(x.date===best.date&&x.id>best.id))best=x;
+    });
+    return best;
+  }
   function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function k(n){return String(n).trim().toLowerCase().replace(/\s+/g,' ');}
   function num(n){return (typeof n==='number'&&isFinite(n))?n:null;}
@@ -427,7 +476,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
 
   /* ---------- preferences: favourites, day names, colours ---------- */
   function defPrefs(){
-    return {favs:[],splits:[{k:'push',n:'Push',c:0},{k:'pull',n:'Pull',c:1},{k:'legs',n:'Legs',c:2}],accent:null,head:null,bg:0,name:'',rest:90,autoRest:true,lockTimer:true,removed:[],setup:false,groups:[],jumps:{},exJumps:[]};
+    return {favs:[],splits:[{k:'push',n:'Push',c:0},{k:'pull',n:'Pull',c:1},{k:'legs',n:'Legs',c:2}],accent:null,head:null,bg:0,name:'',rest:90,autoRest:true,lockTimer:true,removed:[],setup:false,groups:[],jumps:{},exJumps:[],deload:false,deloadFrom:null};
   }
   function hexOk(h){return typeof h==='string'&&/^#[0-9a-fA-F]{6}$/.test(h);}
   function normPrefs(v){
@@ -436,7 +485,9 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       bg:(typeof v.bg==='number'&&v.bg>=0&&v.bg<BGS.length)?Math.floor(v.bg):0,
       name:typeof v.name==='string'?v.name.trim().slice(0,30):'',
       rest:(typeof v.rest==='number'&&v.rest>=15&&v.rest<=900)?Math.floor(v.rest):90,
-      autoRest:v.autoRest===undefined?true:v.autoRest===true,lockTimer:v.lockTimer!==false,removed:[],setup:v.setup===true,groups:[],jumps:{},exJumps:[]};
+      autoRest:v.autoRest===undefined?true:v.autoRest===true,lockTimer:v.lockTimer!==false,removed:[],setup:v.setup===true,groups:[],jumps:{},exJumps:[],
+      deload:v.deload===true,deloadFrom:(typeof v.deloadFrom==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v.deloadFrom))?v.deloadFrom:null};
+    if(out.deload&&!out.deloadFrom)out.deloadFrom=weekStart(todayISO());
     var seenF={},seenK={},seenR={};
     (Array.isArray(v.removed)?v.removed:[]).forEach(function(r){
       if(!r||typeof r.n!=='string'||typeof r.s!=='string')return;
@@ -752,7 +803,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     var key=k(name),out=[];
     Object.keys(sessions).forEach(function(i){
       var x=sessions[i];
-      if(x.id===s.id||x.date>s.date)return;
+      if(x.id===s.id||x.date>s.date||isDeload(x.date))return;
       var e=x.exercises.find(function(e){return k(e.name)===key;});
       if(!e)return;
       var sets=e.sets.filter(function(t){return t.w!=null||t.r!=null;});
@@ -895,6 +946,14 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     }
     if(wt){
       h+='<div class="nudge wt" role="status"><p id="wtHelp"><b>Type your new weight</b> in the highlighted box</p></div>';
+    }else if(isDeload(s.date)){
+      var dlt=recentTimes(ex.name,s,1)[0];
+      if(dlt){
+        var dw=deloadSets(dlt.sets),dapplied=sameDeload(ex.sets,dw);
+        h+='<div class="nudge dl" role="status"><p><b>Deload week.</b> '+(dapplied?'Set for a lighter week: ':'Suggested: ')+esc(fmtSets(dw))
+          +(dapplied?'. Keep it easy, stop well short of failure.':' (about 60% of the weight, half the sets).')+'</p>'
+          +(dapplied?'':'<div class="nbtns one"><button type="button" class="rec" data-act="deload-ex" data-ei="'+ei+'">Use deload sets</button></div>')+'</div>';
+      }
     }else{
       var ng=nudgeFor(ex,s);
       if(ng){
@@ -920,6 +979,23 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     h+='</section>';
     return h;
   }
+  function deloadBanner(s){
+    var prev=lastSplitSession(s.split,weekStart(s.date)),nm=splitName(s.split);
+    var h='<section class="deload" role="status"><p class="dl-k">Deload week · '+esc(nm)+'</p>'
+      +'<p class="dl-t">Week '+DELOAD_EVERY+' of '+DELOAD_EVERY+'. Go lighter this week so your body can recover: about 60% of your usual weight, same reps, half the sets. Back to normal next week.</p>';
+    if(prev){
+      var rows=prev.exercises.map(function(e){
+        var sets=e.sets.filter(function(t){return t.w!=null||t.r!=null;});
+        return sets.length?{n:e.name,sets:deloadSets(sets)}:null;
+      }).filter(Boolean);
+      if(rows.length){
+        h+='<p class="dl-s">Based on your last '+esc(nm)+' session ('+esc(fmtShort(prev.date))+'):</p><ul class="dl-list">'
+          +rows.map(function(r){return '<li><span>'+esc(r.n)+'</span><b>'+esc(fmtSets(r.sets))+'</b></li>';}).join('')+'</ul>';
+        if(!s.exercises.length)h+='<button type="button" class="btn" data-act="deload-load">Start this deload workout</button>';
+      }
+    }
+    return h+'</section>';
+  }
   function renderLog(){
     var s=current(),h='';
     h+='<div class="splits" role="group" aria-label="Workout day">'+splitList().map(function(sp){
@@ -928,6 +1004,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     h+='<div class="datebar"><span class="when">'+(date===todayISO()?'Today · ':'')+esc(fmtDate(date))+'</span>'
       +'<input type="date" id="dateIn" value="'+esc(date)+'" max="'+todayISO()+'" aria-label="Change workout date"></div>';
     h+='<div id="summary">'+statsHtml(s)+'</div><p class="sumrow"><span id="savestat">'+((s.exercises.length||s.note.trim())?esc(statText()):'')+'</span></p>';
+    if(isDeload(s.date))h+=deloadBanner(s);
     if(!s.exercises.length){h+='<p class="hint">Pick an exercise below or type your own, then tick each set as you finish it.</p>';}
     s.exercises.forEach(function(ex,ei){h+=exCard(ex,ei,s);});
     h+='<section class="tray"><div class="trayhead"><h2>Add exercise</h2><button type="button" class="linkbtn" data-act="tidy" aria-pressed="'+tidy+'">'+(tidy?'Done':'Tidy up')+'</button></div><div class="addrow">'
@@ -1229,6 +1306,17 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       +'<span>Start when I tick a set</span></label>'
       +'<label class="chk" style="margin-top:16px"><input type="checkbox" id="lockTimer"'+(prefs.lockTimer!==false?' checked':'')+'>'
       +'<span>Show on lock screen<small class="sub">Counts down on your lock screen and beeps when rest is over. While it runs it pauses any music that is playing.</small></span></label></section>';
+    var dwk=deloadWeek(todayISO());
+    h+='<section class="tray"><h2>Deload</h2><label class="chk"><input type="checkbox" id="deloadOn"'+(prefs.deload?' checked':'')+'>'
+      +'<span>Recommend a deload every '+DELOAD_EVERY+' weeks<small class="sub">Every '+DELOAD_EVERY+'th week the Log screen suggests a lighter version of each day: about 60% of the weight, same reps, half the sets.</small></span></label>';
+    if(prefs.deload){
+      h+='<p class="lbl" style="margin-top:14px">'+(dwk===DELOAD_EVERY?'<b>This week is a deload week.</b>':'Week '+dwk+' of '+DELOAD_EVERY+'. Next deload: week of '+esc(fmtShort(nextDeload(todayISO())))+'.')+'</p>'
+        +'<p class="lbl" style="margin-top:4px">Which week are you in now?</p><div class="chips">'
+        +Array.apply(null,Array(DELOAD_EVERY)).map(function(_,i){var w=i+1;
+          return '<button type="button" class="chip" data-act="deload-week" data-v="'+w+'" aria-pressed="'+(w===dwk)+'">'+(w===DELOAD_EVERY?'Deload':'Week '+w)+'</button>';
+        }).join('')+'</div>';
+    }
+    h+='</section>';
     h+='<section class="tray"><h2>Weight jumps</h2><p class="lbl" style="margin-top:0">How much to add when an exercise is ready to go heavier (same weight and reps two sessions running). Tap an exercise\'s tag on the Log screen to change its group or give it its own jump.</p><div class="jgrid">'
       +GROUPS.map(function(g){
         return '<label class="jrow"><span>'+g[1]+'</span><span class="jin"><input type="number" inputmode="decimal" step="any" min="0.25" max="50" data-jump="'+g[0]+'" value="'+fmtN(jumpFor(g[0]))+'" aria-label="Weight jump for '+g[1]+' in kg"><small>kg</small></span></label>';
@@ -1629,6 +1717,24 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       if(b.dataset.v&&splitObj(b.dataset.v)){split=b.dataset.v;userPicked=true;}
       view='log';doneOn=false;editing=null;render();window.scrollTo(0,0);return;
     }
+    if(a==='deload-load'){
+      var prev=lastSplitSession(s.split,weekStart(s.date));
+      if(prev&&!s.exercises.length){
+        prev.exercises.forEach(function(e){
+          var sets=e.sets.filter(function(t){return t.w!=null||t.r!=null;});
+          if(!sets.length)return;
+          var ln=lastNote(e.name,s);
+          s.exercises.push({name:e.name,note:ln?ln.text:'',sets:deloadSets(sets)});
+        });
+        touch(s);render();
+      }
+      return;
+    }
+    if(a==='deload-week'){
+      var wk=+b.dataset.v;
+      if(wk>=1&&wk<=DELOAD_EVERY){prefs.deloadFrom=addDays(weekStart(todayISO()),-7*(wk-1));savePrefs();render();}
+      return;
+    }
     if(a==='split'){split=b.dataset.v;userPicked=true;editing=null;doneOn=false;render();return;}
     if(a==='add-chip'){addExercise(b.dataset.name);return;}
     if(a==='add-custom'){var inp=document.getElementById('exName');addExercise(inp?inp.value:'');return;}
@@ -1702,6 +1808,15 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     if(a==='gp'){gpOpen=(gpOpen&&gpOpen.id===s.id&&gpOpen.key===k(ex.name))?null:{id:s.id,key:k(ex.name)};render();return;}
     if(a==='gset'){if(groupDef(b.dataset.g)){setGroup(ex.name,b.dataset.g);render();}return;}
     if(a==='exjump-clear'){setOwnJump(ex.name,null);render();return;}
+    if(a==='deload-ex'){
+      var dl=recentTimes(ex.name,s,1)[0];
+      if(dl){
+        var done=ex.sets.filter(function(x){return x.d;});   // keep sets already ticked
+        ex.sets=done.concat(deloadSets(dl.sets).slice(done.length));
+        touch(s);render();
+      }
+      return;
+    }
     if(a==='nudge-wt'){
       var jp=jumpForEx(ex.name);
       ex.sets.forEach(function(x){if(!x.d&&x.w>0)x.w=Math.round((x.w+jp)*100)/100;});
@@ -1795,6 +1910,11 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     else if(t.id==='exFilter'){filterEx=t.value;render();}
     else if(t.id==='accentCustom'||t.id==='headCustom'||(t.hasAttribute&&t.hasAttribute('data-daycol'))){render();}
     else if(t.id==='autoRest'){prefs.autoRest=!!t.checked;savePrefs();}
+    else if(t.id==='deloadOn'){
+      prefs.deload=!!t.checked;
+      if(prefs.deload&&!prefs.deloadFrom)prefs.deloadFrom=weekStart(todayISO());
+      savePrefs();render();
+    }
     else if(t.id==='lockTimer'){prefs.lockTimer=!!t.checked;savePrefs();if(!t.checked&&restEnd)lockStop();}
     else if(t.id==='cf-date'){cf.date=t.value||todayISO();}
     else if(t.hasAttribute&&t.hasAttribute('data-exjump')){
