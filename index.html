@@ -225,14 +225,21 @@ select{width:100%;height:46px;border:1px solid var(--line);border-radius:12px;ba
 .trend .dot{fill:var(--accent)}
 .trend .ln-r{fill:none;stroke:var(--star);stroke-width:2;stroke-dasharray:5 4;stroke-linejoin:round;stroke-linecap:round}
 .trend .dot-r{fill:var(--surface);stroke:var(--star);stroke-width:2}
-.trend .legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:-2px 0 6px;font-size:12px;color:var(--muted)}
-.trend .legend span{display:inline-flex;align-items:center;gap:6px}
-.trend .legend span::before{content:'';width:16px;height:0;border-top:2.5px solid var(--accent)}
-.trend .legend .lg-r::before{border-top:2px dashed var(--star)}
 .trend .base{stroke:var(--line);stroke-width:1}
 .trend text{fill:var(--muted);font:500 11px var(--font-body)}
+.trend text.ttl{font-size:12px}
 .trend text.val{fill:var(--ink);font-weight:600}
+.trend .ttl,.trend .val{paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round} /* keeps text readable where the thin line passes behind it */
+.trend .cur{stroke:var(--muted);stroke-width:1}
+.trend .dot.big{stroke:var(--surface);stroke-width:2}
+.trend .dot-r.big{stroke-width:2.5}
 .trend p{margin:8px 0 0;color:var(--muted);font-size:13px}
+.trend .gtop{margin:0 0 12px}
+.trend .gtop b{display:block;font:700 34px/1 var(--font-display);letter-spacing:.02em;color:var(--ink);white-space:nowrap}
+.trend .gtop span{display:block;margin-top:5px}
+/* pan-y: an up or down swipe still scrolls the page, a sideways slide belongs to the graph */
+.graph{margin:0 -14px;touch-action:pan-y;touch-action:pan-y pinch-zoom;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.graph svg{pointer-events:none}
 .hist{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px;box-shadow:var(--shadow)}
 .hist-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .pill{font:600 16px/1 var(--font-display);letter-spacing:.08em;text-transform:uppercase;padding:6px 10px;border-radius:999px;color:var(--c);background:color-mix(in srgb,var(--c) 16%,var(--surface))}
@@ -429,6 +436,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
   var restEnd=0, restTick=null, restDone=false, restOverT=null, audioCtx=null;
   var restTotal=0, restCtx={ex:'',set:0}, restAudio=null, restUrl=null, lockActive=false, artUrl='', wtMode=null, popKey='', tidy=false, pbT=null;
   var gpOpen=null; /* {id,key} of the exercise whose group panel is open */
+  var graph=null; /* the History graph on screen, from trendPts, plus where it is drawn and which workout is picked */
   var cardio=[], cf={type:'',custom:'',min:null,km:null,kcal:null,note:'',date:''}, cErr='', cMsg='', cShowAll=false;
 
   /* ---------- helpers ---------- */
@@ -737,6 +745,15 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     });
   }
 
+  /* ---------- which sets count as lifted ----------
+     One tick anywhere in a workout means only its ticked sets count. With no ticks at all, everything typed in counts if the
+     workout is from an earlier day (some history is from before the tick box), and nothing counts yet if it is today's. */
+  function countedSets(x,e){
+    var ticked=x.exercises.some(function(y){return y.sets.some(function(t){return t.d;});});
+    if(!ticked&&x.date>=todayISO())return [];
+    return e.sets.filter(function(t){return (t.d||!ticked)&&(t.w!=null||t.r!=null);});
+  }
+
   /* ---------- exercise knowledge ---------- */
   function allNames(){
     var seen={},out=[];
@@ -799,7 +816,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       if(x.id===s.id||x.date>s.date)return;
       var e=x.exercises.find(function(e){return k(e.name)===key;});
       if(!e)return;
-      var sets=e.sets.filter(function(t){return t.w!=null||t.r!=null;});
+      var sets=countedSets(x,e);
       if(!sets.length)return;
       if(!best||x.date>best.date||(x.date===best.date&&x.id>best.id))best={date:x.date,sets:sets};
     });
@@ -824,7 +841,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       if(x.id===s.id||x.date>s.date||isDeload(x.date))return;
       var e=x.exercises.find(function(e){return k(e.name)===key;});
       if(!e)return;
-      var sets=e.sets.filter(function(t){return t.w!=null||t.r!=null;});
+      var sets=countedSets(x,e);
       if(sets.length)out.push({date:x.date,id:x.id,sets:sets});
     });
     out.sort(byDateDesc);
@@ -847,7 +864,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       var x=sessions[i];
       x.exercises.forEach(function(e){
         if(k(e.name)!==key)return;
-        e.sets.forEach(function(t){
+        countedSets(x,e).forEach(function(t){
           if(t.w==null||t.w<=0)return;
           if(!best||t.w>best.w||(t.w===best.w&&(t.r||0)>(best.r||0)))best={w:t.w,r:t.r,d:x.date};
         });
@@ -862,7 +879,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     var key=k(ex.name),prior=[];
     Object.keys(sessions).forEach(function(id){
       var x=sessions[id];if(x.id===s.id||x.date>s.date)return;
-      x.exercises.forEach(function(e){if(k(e.name)!==key)return;e.sets.forEach(function(t){if((t.r||0)>0)prior.push(t);});});
+      x.exercises.forEach(function(e){if(k(e.name)!==key)return;countedSets(x,e).forEach(function(t){if((t.r||0)>0)prior.push(t);});});
     });
     if(!prior.length)return null;
     ex.sets.forEach(function(t){if(t!==set&&t.d&&(t.r||0)>0)prior.push(t);});
@@ -911,9 +928,9 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     return s.exercises.length+(s.exercises.length===1?' exercise':' exercises')+' · '+sets+(sets===1?' set':' sets')+' · '+Math.round(vol).toLocaleString('en-GB')+' kg total volume';
   }
   function setCounts(s){
-    var tot=0,done=0,vol=0;
-    s.exercises.forEach(function(e){e.sets.forEach(function(x){tot++;if(x.d)done++;vol+=(x.w||0)*(x.r||0);});});
-    return {tot:tot,done:done,vol:vol};
+    var tot=0,done=0,vol=0,typed=0;   // vol: ticked sets only, typed: every set
+    s.exercises.forEach(function(e){e.sets.forEach(function(x){var v=(x.w||0)*(x.r||0);tot++;typed+=v;if(x.d){done++;vol+=v;}});});
+    return {tot:tot,done:done,vol:vol,typed:typed};
   }
   function statsHtml(s){
     if(!s.exercises.length)return '';
@@ -1014,7 +1031,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       +'<p class="dl-t">Week '+DELOAD_EVERY+' of '+DELOAD_EVERY+'. Go lighter this week so your body can recover: about 60% of your usual weight, same reps, half the sets. Back to normal next week.</p>';
     if(prev){
       var rows=prev.exercises.map(function(e){
-        var sets=e.sets.filter(function(t){return t.w!=null||t.r!=null;});
+        var sets=countedSets(prev,e);
         return sets.length?{n:e.name,sets:deloadSets(sets)}:null;
       }).filter(Boolean);
       if(rows.length){
@@ -1086,7 +1103,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       +'<p><strong>'+esc(splitName(s.split))+'</strong> · '+esc(fmtDate(s.date))+'</p>'
       +'<p id="doneState">'+esc(doneText())+'</p>'
       +'<div class="mini"><div><b>'+s.exercises.length+'</b><span>exercises</span></div><div><b>'+(c.done||c.tot)+'</b><span>'+(c.done?'sets done':'sets')+'</span></div>'
-      +'<div><b>'+Math.round(c.vol).toLocaleString('en-GB')+'</b><span>kg volume</span></div></div>';
+      +'<div><b>'+Math.round(c.done?c.vol:c.typed).toLocaleString('en-GB')+'</b><span>kg volume</span></div></div>';
     if(pbs.length){
       h+='<div class="pbbox"><b>'+TROPHY+pbs.length+(pbs.length===1?' new PB':' new PBs')+'</b><ul>'
         +pbs.map(function(p){return '<li><strong>'+esc(p.n)+'</strong> · '+esc(setLabel(p.w,p.r))+'</li>';}).join('')+'</ul></div>';
@@ -1183,41 +1200,166 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       +'<div class="acts"><button type="button" data-act="open" data-id="'+esc(x.id)+'">Open</button>'
       +'<button type="button" data-act="del-session" data-id="'+esc(x.id)+'">Delete</button></div></article>';
   }
+  /* ---------- History graph ----------
+     One point per workout, oldest first: the heaviest set that counts (most reps if two weigh the same), or the most reps for an
+     exercise that never has a weight. A weight or reps left blank stays null, so that line skips the point. */
   function trendPts(key){
-    var rows=Object.keys(sessions).map(function(i){return sessions[i];}).filter(function(x){return x.exercises.some(function(e){return k(e.name)===key;});})
-      .sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:(a.id<b.id?-1:1);});
-    function best(x,f){var m=0;x.exercises.forEach(function(e){if(k(e.name)===key){e.sets.forEach(function(t){if((t[f]||0)>m)m=t[f];});}});return m;}
-    var w=rows.map(function(x){return {d:x.date,v:best(x,'w')};});
-    var r=rows.map(function(x){return {d:x.date,v:best(x,'r')};});
-    function repsAtTop(x){var bw=-1,br=0;x.exercises.forEach(function(e){if(k(e.name)===key){e.sets.forEach(function(t){var tw=t.w||0,tr=t.r||0;if(tw>bw||(tw===bw&&tr>br)){bw=tw;br=tr;}});}});return br;}
-    if(w.some(function(p){return p.v>0;})){
-      var rr=rows.map(function(x){return {d:x.date,v:repsAtTop(x)};});
-      return {pts:w,unit:'kg',reps:rr.some(function(p){return p.v>0;})?rr:null};
-    }
-    if(r.some(function(p){return p.v>0;}))return {pts:r,unit:'reps'};
-    return {pts:[],unit:'kg'};
+    var rows=[],typed=[],all=[],best=0;
+    function has(t){return t.w>0||t.r>0;}
+    Object.keys(sessions).forEach(function(i){
+      var x=sessions[i],sets=[];
+      x.exercises.forEach(function(e){if(k(e.name)===key){typed=typed.concat(e.sets.filter(has));sets=sets.concat(countedSets(x,e).filter(has));}});
+      if(sets.length){rows.push({id:x.id,date:x.date,sets:sets});all=all.concat(sets);}
+    });
+    if(!all.length)all=typed;   // nothing counts yet: what is typed still tells which heading fits
+    var kg=!all.length||all.some(function(t){return t.w>0;});
+    function n(v){return v==null?-1:v;}
+    function beats(a,b){return kg&&n(a.w)!==n(b.w)?n(a.w)>n(b.w):n(a.r)>n(b.r);}
+    rows=rows.sort(byDateDesc).reverse().map(function(x){
+      var t=x.sets.reduce(function(m,t){return beats(t,m)?t:m;});
+      return {d:x.date,w:kg?t.w:null,r:t.r};
+    });
+    rows.forEach(function(p,i){if(beats(p,rows[best]))best=i;});   // only a better set takes over, so a repeat keeps the first date
+    return {kg:kg,rows:rows,best:best,sel:null};
   }
-  function spark(pts,unit,reps){
-    var W=320,H=reps?130:100,pl=10,pr=10,pt=24,pb=28,n=pts.length;
-    function X(i){return pl+(W-pl-pr)*(n===1?0:i/(n-1));}
-    function scale(ps){
-      var vs=ps.map(function(p){return p.v;}),mn=Math.min.apply(null,vs),mx=Math.max.apply(null,vs),sp=mx-mn;
-      return function(v){return sp===0?(pt+(H-pb))/2:(H-pb)-((H-pb-pt)*((v-mn)/sp));};
+  function graphText(p){return p.w!=null?setLabel(p.w,p.r):fmtN(p.r)+(p.r===1?' rep':' reps');}
+  /* one sentence: my best against my first workout. Empty when there is nothing better to report. */
+  function graphNote(t){
+    var b=t.rows[t.best],f=t.kg?t.rows.find(function(p){return p.w!=null;}):t.rows[0];
+    var on=' than on '+fmtShort(f.d),kg=t.kg?b.w-f.w:0,r=b.r==null||f.r==null?null:b.r-f.r;
+    var more=r>0?fmtN(r)+' more '+(r===1?'rep':'reps'):'';
+    if(kg>0)return 'Your best is '+fmtN(kg)+' kg more'+on+(r==null?'.':r===0?', for the same reps.':r>0?', with '+more+'.':'. Fewer reps is normal when the weight goes up.');
+    return more?'Your best is '+more+on+(t.kg?', at the same weight.':'.'):'';
+  }
+  function graphTipSeen(){try{return !!localStorage.getItem('lift-log-tip-graph');}catch(e){return true;}}
+  /* Finds a spot for each number: above, below or beside its point, clear of the line and of the other numbers. Keeps the mixes that
+     sit closest to their points. If they cannot all fit, a number that only marks a change is left out before the first, last or best. */
+  function placeNums(ps,want,W){
+    var mixes=[{c:0,put:[]}];
+    want.slice().sort(function(a,b){return (b.must?1:0)-(a.must?1:0)||a.x-b.x;}).forEach(function(p){
+      var s=fmtN(p.v),w=s.length*7.4-(s.indexOf('.')<0?0:3.8)+2,spots=[{c:p.must?1e8:1e6}],next=[];
+      [Math.max(14,Math.min(W-14-w,p.x-w/2)),p.x-8-w,p.x+8].forEach(function(a){
+        var b=a+w,up=p.y+4,dn=p.y-4;
+        if(a<14||b>W-14)return;
+        function clear(y,gap){up=Math.min(up,y-gap);dn=Math.max(dn,y+gap);}
+        ps.forEach(function(q,j){
+          var r=ps[j+1];
+          if(q.x>a-5&&q.x<b+5)clear(q.y,q===p?9:7);
+          if(r)[a-2,b+2].forEach(function(x){if(x>q.x&&x<r.x)clear(q.y+(r.y-q.y)*(x-q.x)/(r.x-q.x),4);});
+        });
+        [up,dn+8].forEach(function(y,below){
+          var dx=(a+b)/2-p.x,dy=y-4-p.y;
+          spots.push({s:s,a:a,b:b,y:y,c:dx*dx+dy*dy+below*20});
+        });
+      });
+      mixes.forEach(function(m){spots.forEach(function(o){
+        if(o.s&&m.put.some(function(q){return o.a<q.b+2&&q.a<o.b+2&&Math.abs(o.y-q.y)<12;}))return;
+        next.push({c:m.c+o.c,put:o.s?m.put.concat(o):m.put});
+      });});
+      mixes=next.sort(function(a,b){return a.c-b.c;}).slice(0,80);
+    });
+    return mixes[0].put;
+  }
+  /* Drawn at its real width in pixels, so the text is the same size on every phone and the numbers can be kept clear of the lines. */
+  function drawGraph(){
+    var g=document.getElementById('graph'),t=graph,W=g?g.clientWidth:0;
+    if(!t||!W||W===t.W)return;
+    var n=t.rows.length,y=0,lines='',text='',big='';
+    t.W=W;t.x0=28;t.step=(W-56)/(n-1);t.at={};
+    function part(f,title,h){
+      var c=f==='r'?'-r':'',ps=[],dots=[],hi,span,top=y+36;
+      t.rows.forEach(function(p,i){if(p[f]!=null)ps.push({i:i,x:t.x0+t.step*i,v:p[f]});});
+      if(!ps.length)return;
+      hi=Math.max.apply(null,ps.map(function(p){return p.v;}));
+      span=hi-Math.min.apply(null,ps.map(function(p){return p.v;}));
+      /* its own scale, but never so tight that a small change looks huge: at least 4 reps, or 8% of the heaviest weight, top to bottom */
+      var least=f==='r'?4:hi*0.08;
+      if(span<least){hi+=(least-span)/2;span=least;}
+      ps.forEach(function(p){p.y=top+h*(hi-p.v)/span;});
+      var want=ps.filter(function(p,j){
+        p.must=j===0||j===ps.length-1||p.i===t.best;
+        return p.must||(n<=12&&p.v!==ps[j-1].v);
+      });
+      if(t.step>=10)dots=ps;
+      else want.slice().sort(function(a,b){return (b.i===t.best?1:0)-(a.i===t.best?1:0);}).forEach(function(p){
+        if(dots.every(function(q){return Math.abs(q.x-p.x)>=10;}))dots.push(p);   // too many to show: just the ones with a number
+      });
+      lines+='<path class="ln'+c+'" d="M'+ps.map(function(p){return p.x.toFixed(1)+' '+p.y.toFixed(1);}).join('L')+'"/>'
+        +dots.map(function(p){return '<circle class="dot'+c+'" cx="'+p.x.toFixed(1)+'" cy="'+p.y.toFixed(1)+'" r="'+(c?3:3.5)+'"/>';}).join('');
+      text+='<text class="ttl" x="14" y="'+(y+12)+'">'+title+'</text>'
+        +placeNums(ps,want,W).map(function(o){return '<text class="val" x="'+((o.a+o.b)/2).toFixed(1)+'" y="'+o.y.toFixed(1)+'" text-anchor="middle">'+o.s+'</text>';}).join('');
+      big+='<circle class="dot'+c+' big" data-f="'+f+'" r="'+(c?5:6)+'" hidden/>';
+      t.at[f]={};ps.forEach(function(p){t.at[f][p.i]=p;});
+      y=top+h+20;
     }
-    function series(ps,Yf,ln,dot,r){
-      var d=ps.map(function(p,i){return (i?'L':'M')+X(i).toFixed(1)+' '+Yf(p.v).toFixed(1);}).join(' ');
-      return '<path class="'+ln+'" d="'+d+'"/>'+ps.map(function(p,i){return '<circle class="'+dot+'" cx="'+X(i).toFixed(1)+'" cy="'+Yf(p.v).toFixed(1)+'" r="'+r+'"/>';}).join('');
+    if(t.kg){part('w','Weight on your heaviest set',76);y+=6;}
+    part('r',t.kg?'Reps on that set':'Reps on your best set',t.kg?50:76);
+    var d0=esc(fmtShort(t.rows[0].d)),d1=esc(fmtShort(t.rows[n-1].d)),end='x2="'+(W-14)+'" y1="'+y+'" y2="'+y+'"';
+    g.innerHTML='<svg viewBox="0 0 '+W+' '+(y+20)+'" role="img" aria-label="'+(t.kg?'Weight on your heaviest set and the reps on it':'Reps on your best set')+', '+n+' workouts from '+d0+' to '+d1+'">'
+      +'<line class="base" x1="14" '+end+'/><line class="cur" y1="18" y2="'+y+'" hidden/>'+lines+text+big
+      +'<text x="14" y="'+(y+15)+'">'+d0+'</text><text x="'+(W-14)+'" y="'+(y+15)+'" text-anchor="end">'+d1+'</text></svg>';
+    pickGraph(t.sel);
+  }
+  /* show one workout (i), or my best set (null). Only words and markers change, so nothing on the page moves. */
+  function pickGraph(i){
+    var t=graph,g=document.getElementById('graph');if(!t||!g)return;
+    t.sel=i;
+    var p=t.rows[i==null?t.best:i],x=i==null?0:(t.x0+t.step*i).toFixed(1),cur=g.querySelector('.cur');
+    document.getElementById('gBig').textContent=graphText(p);
+    document.getElementById('gSub').textContent=i==null?'Your best set, '+fmtShort(p.d):fmtDate(p.d);
+    cur.setAttribute('x1',x);cur.setAttribute('x2',x);cur.toggleAttribute('hidden',i==null);
+    g.querySelectorAll('.big').forEach(function(c){
+      var q=i==null?null:t.at[c.getAttribute('data-f')][i];
+      c.toggleAttribute('hidden',!q);
+      if(q){c.setAttribute('cx',x);c.setAttribute('cy',q.y.toFixed(1));}
+    });
+  }
+  function wireGraph(g){
+    var from=null,way='',was=null,hold=0,slid=false;
+    function near(e){
+      var b=g.getBoundingClientRect(),t=graph;
+      return Math.max(0,Math.min(t.rows.length-1,Math.round(((e.clientX-b.left)*t.W/b.width-t.x0)/t.step)));
     }
-    var Y=scale(pts),last=n-1;
-    var label='Best '+unit+' per session for this exercise'+(reps?', with reps on the heaviest set':'');
-    return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+label+'">'
-      +'<line class="base" x1="'+pl+'" x2="'+(W-pr)+'" y1="'+(H-pb+8)+'" y2="'+(H-pb+8)+'"/>'
-      +(reps?series(reps,scale(reps),'ln-r','dot-r',3):'')
-      +series(pts,Y,'ln','dot',3.5)
-      +'<text class="val" x="'+pl+'" y="'+(Y(pts[0].v)-9).toFixed(1)+'" text-anchor="start">'+fmtN(pts[0].v)+' '+unit+'</text>'
-      +'<text class="val" x="'+(W-pr)+'" y="'+(Y(pts[last].v)-9).toFixed(1)+'" text-anchor="end">'+fmtN(pts[last].v)+' '+unit+'</text>'
-      +'<text x="'+pl+'" y="'+(H-6)+'" text-anchor="start">'+esc(fmtShort(pts[0].d))+'</text>'
-      +'<text x="'+(W-pr)+'" y="'+(H-6)+'" text-anchor="end">'+esc(fmtShort(pts[last].d))+'</text></svg>';
+    /* once the finger has clearly moved: 'x' is a slide along the graph, 'y' is a swipe to scroll the page */
+    function turn(e){
+      var dx=Math.abs(e.clientX-from.x),dy=Math.abs(e.clientY-from.y);
+      if(!way&&Math.max(dx,dy)>6)way=dx>dy?'x':'y';
+      return way;
+    }
+    function done(){
+      clearTimeout(hold);from=null;
+      if(!slid)return;
+      slid=false;
+      try{localStorage.setItem('lift-log-tip-graph','1');}catch(e){}
+      var tip=document.getElementById('gTip');if(tip)tip.remove();
+    }
+    g.addEventListener('pointerdown',function(e){
+      if(from||e.button>0)return;
+      from={id:e.pointerId,x:e.clientX,y:e.clientY,i:near(e)};way='';was=graph.sel;
+      try{g.setPointerCapture(e.pointerId);}catch(x){}
+      /* a finger that is only starting to scroll should not flash a workout, so wait a moment before showing one */
+      if(e.pointerType!=='mouse')hold=setTimeout(function(){if(from&&graph)pickGraph(from.i);},90);
+      else{way='x';pickGraph(from.i);}
+    });
+    g.addEventListener('pointermove',function(e){
+      if(!from||e.pointerId!==from.id)return;
+      if(turn(e))clearTimeout(hold);
+      if(way!=='x')return;
+      var i=near(e);if(i!==from.i)slid=true;
+      if(i!==graph.sel)pickGraph(i);
+    });
+    g.addEventListener('pointerup',function(e){if(from&&e.pointerId===from.id)done();});
+    g.addEventListener('pointercancel',function(e){
+      if(!from||e.pointerId!==from.id)return;
+      if(way!=='x'&&graph.sel!==was)pickGraph(was);   // the page took over to scroll, so leave things as they were
+      done();
+    });
+    /* hold the page still while the finger slides sideways, even if it drifts up or down */
+    g.addEventListener('touchmove',function(e){
+      if(from&&e.touches.length===1&&e.cancelable&&turn(e.touches[0])==='x')e.preventDefault();
+    },{passive:false});
+    /* a plain tap. Listening here also stops iPhones flashing a grey box: they flash whichever element listens for the tap */
+    g.addEventListener('click',function(e){pickGraph(near(e));});
   }
   function renderHistory(){
     var all=Object.keys(sessions).map(function(i){return sessions[i];}).sort(byDateDesc);
@@ -1231,15 +1373,12 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       +names.map(function(n){return '<option value="'+esc(n)+'"'+(k(n)===k(filterEx)?' selected':'')+'>'+esc(n)+'</option>';}).join('')+'</select></div>';
     if(filterEx){
       var key=k(filterEx),t=trendPts(key);
-      h+='<div class="trend"><h2 class="cap">'+esc(filterEx)+(t.unit==='kg'?' · heaviest set':' · most reps')+'</h2>';
-      if(t.pts.length>=2){
-        var top=t.pts.reduce(function(a,b){return b.v>=a.v?b:a;});
-        if(t.reps){
-          var r0=t.reps[0].v,r1=t.reps[t.reps.length-1].v;
-          h+='<div class="legend"><span class="lg-w">Weight '+fmtN(t.pts[0].v)+' → '+fmtN(t.pts[t.pts.length-1].v)+' kg</span>'
-            +'<span class="lg-r">Reps on that set '+fmtN(r0)+' → '+fmtN(r1)+'</span></div>';
-        }
-        h+=spark(t.pts,t.unit,t.reps)+'<p>Best so far: '+fmtN(top.v)+' '+t.unit+' on '+esc(fmtShort(top.d))+'</p>';
+      h+='<div class="trend"><h2 class="cap">'+esc(filterEx)+(t.kg?' · heaviest set':' · most reps')+'</h2>';
+      if(t.rows.length>=2){
+        var note=graphNote(t);
+        graph=t;   // drawn by render() once the card is on the page and its width is known
+        h+='<p class="gtop"><b id="gBig"></b><span id="gSub"></span></p><div class="graph" id="graph"></div>'
+          +(note?'<p>'+esc(note)+'</p>':'')+(graphTipSeen()?'':'<p id="gTip">Slide along the graph to see each workout.</p>');
       }else{h+='<p style="margin:0">Log this exercise in one more session to see a trend.</p>';}
       h+='</div>';
       all.filter(function(x){return x.exercises.some(function(e){return k(e.name)===key;});}).forEach(function(x){h+=histCard(x,key);});
@@ -1662,6 +1801,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       if(b.dataset.view===view){b.setAttribute('aria-current','page');}else{b.removeAttribute('aria-current');}
     });
     var html;
+    graph=null;
     if(view==='welcome')html=renderWelcome();
     else if(view==='log')html=(doneOn&&current().exercises.length)?renderDone():renderLog();
     else if(view==='history')html=renderHistory();
@@ -1669,6 +1809,7 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     else if(view==='cardio')html=renderCardio();
     else html=renderSettings();
     main.innerHTML=html;
+    if(graph){wireGraph(document.getElementById('graph'));drawGraph();}
     dirtyRender=false;
     restRender();
   }
@@ -1761,8 +1902,11 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
       var prev=lastSplitSession(s.split,weekStart(s.date));
       if(prev&&!s.exercises.length){
         prev.exercises.forEach(function(e){
-          var sets=e.sets.filter(function(t){return t.w!=null||t.r!=null;});
-          if(!sets.length)return;
+          var sets=countedSets(prev,e);
+          if(!sets.length){
+            var lx=s.exercises[s.exercises.length-1];if(lx)lx.ss=false;   // its superset partner must not pair up with the next one instead
+            return;
+          }
           var ln=lastNote(e.name,s);
           s.exercises.push({name:e.name,note:ln?ln.text:'',pt:!!e.pt,ss:!!e.ss,sets:deloadSets(sets)});
         });
@@ -2001,6 +2145,12 @@ body.hasrest{padding-block:8px calc(var(--tabh) + 120px + env(safe-area-inset-bo
     main.querySelectorAll('.step.hl').forEach(function(x){x.classList.remove('hl');});
   });
   document.getElementById('pb').addEventListener('click',hidePB);
+  /* a tap anywhere off the graph brings back my best set. Swiping to scroll the page is not a tap. */
+  var offTap=null;
+  document.addEventListener('pointerdown',function(e){offTap=graph&&graph.sel!=null&&!(e.target.closest&&e.target.closest('#graph'))?{x:e.clientX,y:e.clientY}:null;});
+  document.addEventListener('pointerup',function(e){if(offTap&&Math.abs(e.clientX-offTap.x)<10&&Math.abs(e.clientY-offTap.y)<10)pickGraph(null);offTap=null;});
+  document.addEventListener('pointercancel',function(){offTap=null;});
+  window.addEventListener('resize',drawGraph);
   /* keep focus (and the keyboard) where it is when tapping + / -, so the page does not jump */
   main.addEventListener('mousedown',function(e){if(e.target.closest&&e.target.closest('.step button'))e.preventDefault();});
   document.getElementById('rest').addEventListener('click',function(e){
